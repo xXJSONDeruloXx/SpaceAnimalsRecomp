@@ -633,6 +633,12 @@ HostPad host_poll_input() {
     // pour le menu en jeu (menu.h) : entrées des manettes par position (un bit par Settings::P_*), sans les réglages du
     // joueur, et stick gauche de la première manette qui le penche
     uint32_t brut = 0;
+#ifdef FLIGHT_RELAY
+    extern bool relay_l3_enabled();
+    extern bool relay_available();
+    extern void relay_toggle();
+    const bool reserve = relay_l3_enabled() && relay_available() && !menu::ouvert() && !plugin_session_verrouillee() && gfx_window_focused();
+#endif
     int32_t brut_lx = 0, brut_ly = 0, brut_ry = 0;
     if (g_sdl) {
         static int tour = 0;
@@ -646,7 +652,11 @@ HostPad host_poll_input() {
             p.xinput = true;
             // chaque bouton de la Switch : l'entrée choisie (settings().pad ; par défaut, la disposition par position)
             for (int i = 0; i < Settings::PAD_NB; i++)
-                if (entree_sdl(pd.g, settings().pad[i])) p.buttons |= kBoutons[i];
+                if (
+#ifdef FLIGHT_RELAY
+                    !(reserve && settings().pad[i] == Settings::P_STICK_G) &&
+#endif
+                    entree_sdl(pd.g, settings().pad[i])) p.buttons |= kBoutons[i];
             for (int e = Settings::P_SUD; e < Settings::P_NB; e++)
                 if (entree_sdl(pd.g, e)) brut |= 1u << e;
             // SDL : y positif vers le bas ; Switch : vers le haut
@@ -671,7 +681,11 @@ HostPad host_poll_input() {
         p.xinput = true;
         const uint32_t e = entrees_xinput(st.Gamepad);   // mêmes réglages que les manettes SDL
         for (int i = 0; i < Settings::PAD_NB; i++)
-            if (settings().pad[i] && (e >> settings().pad[i] & 1)) p.buttons |= kBoutons[i];
+            if (
+#ifdef FLIGHT_RELAY
+                !(reserve && settings().pad[i] == Settings::P_STICK_G) &&
+#endif
+                settings().pad[i] && (e >> settings().pad[i] & 1)) p.buttons |= kBoutons[i];
         p.lx = mix(p.lx, dead(st.Gamepad.sThumbLX, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE));
         p.ly = mix(p.ly, dead(st.Gamepad.sThumbLY, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE));
         p.rx = mix(p.rx, dead(st.Gamepad.sThumbRX, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE));
@@ -685,7 +699,14 @@ HostPad host_poll_input() {
     // Menu en jeu : il lit la manette lui-même (le clavier lui vient de la fenêtre) ; ouvert, le jeu ne reçoit rien, et
     // rien non plus juste après sa fermeture tant qu'un bouton reste appuyé (celui qui l'a fermé ne passe pas au jeu).
     menu::manette(brut, brut_lx, brut_ly, brut_ry);
-    if (menu::masquer((p.buttons & 0xFFFF) == 0)) {
+    const bool hidden = menu::masquer((p.buttons & 0xFFFF) == 0);
+#ifdef FLIGHT_RELAY
+    static bool armed = false;
+    const bool down = (brut & (1u << Settings::P_STICK_G)) != 0;
+    if (armed && down && reserve && !hidden) relay_toggle();
+    armed = !down && p.xinput && gfx_window_focused();
+#endif
+    if (hidden) {
         const bool branchee = p.xinput;
         p = HostPad{};
         p.xinput = branchee;
@@ -709,6 +730,10 @@ HostPad host_poll_input() {
     if (!p.lx && !p.ly) p.lx = axis(dir(BTN_LS_LEFT, 0), dir(BTN_LS_LEFT, 2)), p.ly = axis(dir(BTN_LS_LEFT, 3), dir(BTN_LS_LEFT, 1));
     if (!p.rx && !p.ry) p.rx = axis(dir(BTN_RS_LEFT, 0), dir(BTN_RS_LEFT, 2)), p.ry = axis(dir(BTN_RS_LEFT, 3), dir(BTN_RS_LEFT, 1));
     p.buttons |= stick_dirs(p.lx, p.ly, BTN_LS_LEFT) | stick_dirs(p.rx, p.ry, BTN_RS_LEFT);
+#ifdef FLIGHT_RELAY
+    extern void relay_input(uint64_t, int&, int&);
+    relay_input(p.buttons,p.lx,p.ly);
+#endif
     return p;
 }
 

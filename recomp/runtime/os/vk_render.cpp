@@ -9018,6 +9018,47 @@ void surveillance_blocages() {
     }
 }
 
+#ifdef FLIGHT_RELAY
+const unsigned char* relay_frame(int& width,int& height);
+static bool relay_draw(VkImage dst) {
+    int w=0,h=0;
+    auto pixels=relay_frame(w,h);
+    if (!pixels || w<=0 || h<=0 || w>1280 || h>960) return false;
+    uint64_t size=4ull*w*h;
+    if (g.ringoff+256+size>g.ringsize) return false;
+    static DlssImage low;
+    if (!dlss_image(low,w,h,VK_FORMAT_R8G8B8A8_UNORM,VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)) return false;
+    auto off=ring_take(size);
+    memcpy(g.ringptr+off,pixels,size);
+    constexpr auto transfer=VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+    constexpr auto read=VK_ACCESS_2_TRANSFER_READ_BIT,write=VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    constexpr auto from=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,to=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    auto b=barriere_image(low.img,VK_IMAGE_ASPECT_COLOR_BIT,transfer,read,transfer,write,VK_IMAGE_LAYOUT_UNDEFINED,to);
+    barrieres_images(&b,1);
+    VkBufferImageCopy copy{};
+    copy.bufferOffset=off;
+    copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+    copy.imageExtent={(uint32_t)w,(uint32_t)h,1};
+    vkCmdCopyBufferToImage(g.cb,g.ring,low.img,to,1,&copy);
+    VkClearColorValue black{{0,0,0,1}};
+    VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    vkCmdClearColorImage(g.cb,dst,to,&black,1,&range);
+    VkImageMemoryBarrier2 barriers[]={barriere_image(low.img,VK_IMAGE_ASPECT_COLOR_BIT,transfer,write,transfer,read,to,from),
+        barriere_image(dst,VK_IMAGE_ASPECT_COLOR_BIT,transfer,write,transfer,write,to,to)};
+    barrieres_images(barriers,2);
+    int W=g.scext.width,H=g.scext.height;
+    int dw=std::min(W,H*4/3),dh=std::min(H,W*3/4);
+    VkImageBlit bl{};
+    bl.srcSubresource=bl.dstSubresource=copy.imageSubresource;
+    bl.srcOffsets[1]={w,h,1};
+    bl.dstOffsets[0]={(W-dw)/2,(H-dh)/2,0};
+    bl.dstOffsets[1]={(W+dw)/2,(H+dh)/2,1};
+    vkCmdBlitImage(g.cb,low.img,from,dst,to,1,&bl,VK_FILTER_NEAREST);
+    return true;
+}
+#endif
+
 bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
     {
         g_gpu_images++;
@@ -9108,6 +9149,9 @@ bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
     di.pImageMemoryBarriers = &ib;
     if (have) vkCmdPipelineBarrier2(g.cb, &di);
     if (!have) {
+#ifdef FLIGHT_RELAY
+    } else if (relay_draw(dst)) {
+#endif
     } else if (src) {
         VkImageBlit bl{};
         bl.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};

@@ -47,6 +47,7 @@
 
 namespace hos {
 namespace audio_out {
+bool relay_playing();
 namespace {
 
 std::atomic<bool> g_active{false};
@@ -234,7 +235,10 @@ void render_thread() {
         float* out = (float*)p;
         g_mix(out, n);
         wav.write(out, n);
-        const float vol = (float)volume() / 100.0f;   // relu à chaque tampon : le menu en jeu le change
+        float vol = (float)volume() / 100.0f;
+#ifdef FLIGHT_RELAY
+        if (relay_playing()) vol = 0;
+#endif
         if (vol != 1.0f)
             for (UINT32 i = 0; i < (UINT32)canaux() * n; i++) out[i] *= vol;
         d.render->ReleaseBuffer(n, 0);

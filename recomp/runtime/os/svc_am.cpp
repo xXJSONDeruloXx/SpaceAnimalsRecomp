@@ -8,6 +8,9 @@
 #include <mutex>
 
 namespace hos {
+#ifdef FLIGHT_RELAY
+void relay_package(const char*);
+#endif
 extern const uint8_t k_user_uid[16];   // svc_account.cpp
 namespace {
 
@@ -250,6 +253,9 @@ void lm_log(const uint8_t* p, size_t n) {
         i += len;
     }
     while (!text.empty() && (text.back() == '\n' || text.back() == '\0')) text.pop_back();
+#ifdef FLIGHT_RELAY
+    relay_package(text.c_str());
+#endif
     if (!text.empty() || !func.empty())
         HLOG("lm", "[%u] %s%s%s%s", severity, text.c_str(), func.empty() ? "" : "  (", func.c_str(),
              func.empty() ? "" : ")");
