@@ -32,6 +32,10 @@
 #include <vector>
 
 namespace hos {
+#ifdef FLIGHT_RELAY
+bool relay_l3_enabled();
+void relay_set_l3(int);
+#endif
 namespace menu {
 namespace {
 
@@ -153,6 +157,10 @@ const Texte TEXTES[] = {
     {"vib_aide", "Intensité des vibrations de la manette (Xbox, PlayStation 4 et 5, Pro de la Switch).",
      "Strength of the controller's rumble (Xbox, PlayStation 4 and 5, Switch Pro)."},
     {"manette", "Boutons de la manette", "Controller buttons"},
+#ifdef FLIGHT_RELAY
+    {"relay_l3", "L3 pour changer de moteur", "L3 engine switch"},
+    {"relay_l3_aide", "Cliquez sur le stick gauche pour changer de moteur. F8 reste disponible.", "Click the left stick to switch engines during synchronized play. F8 works with either setting."},
+#endif
     {"manette_aide", "Quel bouton de la manette fait chaque bouton de la Switch. Vaut tout de suite.",
      "Which controller button presses each Switch button. Applies at once."},
     {"clavier", "Touches du clavier", "Keyboard keys"},
@@ -288,6 +296,9 @@ std::string pourcent(int v) {
 // ---------------------------------------------------------------- valeurs du menu
 // Une valeur entière par ligne, telle que le menu la montre ; `vers` les rend aux réglages (Settings).
 struct Choix {
+#ifdef FLIGHT_RELAY
+    int relay_l3 = 1;
+#endif
     int plein_ecran = 1;   // 0 fenêtré, 1 plein écran sans bordure
     int resolution = 0;    // 0 auto, puis kResolutions
     int hz = 0;            // kCadences
@@ -467,6 +478,9 @@ void lignes_init() {
     curseur(V_GRAPHISMES, "nettete", &Choix::nettete, 10, tx_nettete, "fsr_sharpness", ap_nettete);
     choix(V_GRAPHISMES, "carte", &Choix::carte, (int)g_cartes.size(), tx_carte, true, "gpu");
     curseur(V_CONTROLES, "vib", &Choix::vibration, 10, tx_vib, "vibration", ap_vib);
+#ifdef FLIGHT_RELAY
+    choix(V_CONTROLES, "relay_l3", &Choix::relay_l3, 1, tx_oui_non, false, nullptr, relay_set_l3);
+#endif
     if (settings().mouse_keyboard) {   // mode souris (lu au démarrage) : sa vitesse, qui vaut tout de suite
         Ligne l{V_CONTROLES, G_CURSEUR, "souris_vitesse", &Choix::souris_vitesse, 10, std::max(500, g_c.souris_vitesse), 10,
                 pourcent, false, "mouse_speed", ap_souris};
@@ -928,6 +942,9 @@ void init() {
     g_fr = language_code().compare(0, 2, "fr") == 0;
     g_cartes = hote::cartes();
     g_c = choix_de(settings());
+#ifdef FLIGHT_RELAY
+    g_c.relay_l3 = relay_l3_enabled();
+#endif
     g_c.volume = audio_out::volume();
     g_depart = g_c;
     lignes_init();

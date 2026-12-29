@@ -1,0 +1,8 @@
+# Seuls les scripts, les sources et la documentation sont publiables.
+*
+!.gitignore
+!*.cpp
+!*.h
+!*.lua
+!*.py
+!README.md

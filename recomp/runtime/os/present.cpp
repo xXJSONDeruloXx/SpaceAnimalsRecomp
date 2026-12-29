@@ -24,6 +24,8 @@
 #include <thread>
 
 namespace hos {
+void relay_toggle();
+const char* relay_status();
 namespace vkr {
 void save_caches();   // vk_render.cpp : écrit pipelines.cache
 }
@@ -128,6 +130,12 @@ LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (touche_menu(wp, lp)) return 0;
         break;
     case WM_KEYDOWN:
+#ifdef FLIGHT_RELAY
+        if (wp == VK_F8) {
+            if (!(lp & (1LL << 30))) relay_toggle();
+            return 0;
+        }
+#endif
         if (wp == VK_F11) {
             set_borderless(h, !g_borderless);
             return 0;
@@ -223,6 +231,9 @@ void window_thread() {
         }
         HLOG("gfx", "host window %dx%d (Windows display scaling %.0f %%)", g_w, g_h, e * 100);
     }
+#ifdef FLIGHT_RELAY
+    if (getenv("FLIGHT_VISIBLE_TEST")) g_w=960,g_h=540;
+#endif
     RECT r{0, 0, g_w, g_h};
     AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, GetDpiForSystem());
     g_hwnd = CreateWindowW(L"recomp_main", L"StarFox Remake [recompiled]", WS_OVERLAPPEDWINDOW,
@@ -288,7 +299,11 @@ void gfx_count_frame(uint64_t frame) {
         static int n = 0;
         if (++n % 10 == 0) HLOG("gfx", "%.1f fps (frame %llu, Vulkan)", g_fps, (unsigned long long)frame);
         char title[96];
+#ifdef FLIGHT_RELAY
+        snprintf(title, sizeof title, "Star Fox Relay   |   %s   |   %.0f fps", relay_status(), g_fps);
+#else
         snprintf(title, sizeof title, "StarFox Remake [recompiled]  -  %.0f fps", g_fps);
+#endif
         if (g_hwnd) SetWindowTextA(g_hwnd, title);
     }
 }

@@ -47,9 +47,12 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("--modules", default=",".join(ALL))
+    p.add_argument("--relay", action="store_true", help="Build the experimental Windows N64 relay")
     p.add_argument("-O", default="2")
     p.add_argument("--out", default=os.path.join(FULL, "recomp_main" + plateforme.EXE))
     a = p.parse_args()
+    if a.relay and sys.platform != "win32":
+        p.error("--relay requires Windows")
     t0 = time.time()
     objs = []
     for m in a.modules.split(","):
@@ -72,6 +75,14 @@ def main():
     osdir = os.path.join(build.RUNTIME, "os")
     rt += sorted(os.path.join(osdir, f) for f in os.listdir(osdir) if f.endswith(".cpp"))
     rt += IMGUI_SOURCES
+    relay_flags = {}
+    if a.relay:
+        relay = os.path.join(HERE, "relay")
+        rt.append(os.path.join(relay, "bridge.cpp"))
+        for name in ("input", "present", "audio_out", "vk_render", "svc_am", "menu"):
+            relay_flags[name + ".cpp"] = ["-DFLIGHT_RELAY"]
+        with open(os.path.join(relay, "combat.h"), "rb") as header:
+            relay_flags["bridge.cpp"] = ["-DRELAY_HEADER=" + hashlib.sha256(header.read()).hexdigest()[:12]]
     rtobj = os.path.join(FULL, "rt")
     os.makedirs(rtobj, exist_ok=True)
     flags = build.BASE_FLAGS + ["-O" + a.O, "-g1", "-Wall", "-Wno-unused-function",
@@ -97,7 +108,8 @@ def main():
         futs = []
         for s in rt:
             o = os.path.join(rtobj, os.path.splitext(os.path.basename(s))[0] + ".o")
-            futs.append((s, o, ex.submit(build.compile_one, cxx, s, o, flags_imgui if s in IMGUI_SOURCES else flags)))
+            extra = relay_flags.get(os.path.basename(s), [])
+            futs.append((s, o, ex.submit(build.compile_one, cxx, s, o, (flags_imgui if s in IMGUI_SOURCES else flags) + extra)))
         for s, o, f in futs:
             _, err = f.result()
             if err:
@@ -171,6 +183,8 @@ def main():
         cmd = [cxx, *plateforme.cible_linux(cxx), "-o", part, "@" + rsp, "-lpthread", "-ldl",
                "-Wl,-rpath,$ORIGIN/../../../outils/sdl3/lib:$ORIGIN/../../outils/sdl3/lib"]
         cmd += (["-L" + lib] if lib else []) + ["-lSDL3"]
+    if a.relay:
+        cmd.append("-Wl,--wrap=_Z12f_710bfd0894P8CPUState,--wrap=_Z12f_710f9aa3c0P8CPUState")
     env = None
     if plateforme.LINUX:
         # cache de zig de l'édition de liens (libc++ compilée une fois) : le nôtre, pas ~/.cache/zig de l'utilisateur.
